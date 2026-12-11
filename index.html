@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#101418" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="manifest.json" />
+  <title>DartCam – Comptage automatique</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Écran 1 : configuration de la partie -->
+  <section id="setup" class="screen active">
+    <h1>🎯 DartCam</h1>
+    <p class="sub">Comptage automatique des fléchettes avec la caméra</p>
+
+    <label>Mode de jeu</label>
+    <div class="seg" id="modeSeg">
+      <button data-mode="x01" class="on">X01</button>
+      <button data-mode="cricket">Cricket</button>
+      <button data-mode="clock">Tour d'horloge</button>
+    </div>
+
+    <div id="x01Opts">
+      <label>Score de départ</label>
+      <div class="seg" id="startSeg">
+        <button data-v="301">301</button>
+        <button data-v="501" class="on">501</button>
+        <button data-v="701">701</button>
+      </div>
+      <label class="check"><input type="checkbox" id="doubleOut" checked /> Double out (finir sur un double)</label>
+      <label class="check"><input type="checkbox" id="doubleIn" /> Double in (commencer sur un double)</label>
+    </div>
+    <div id="cricketOpts" hidden>
+      <label class="check"><input type="checkbox" id="noScore" /> Sans points (fermer seulement)</label>
+    </div>
+
+    <label>Joueurs</label>
+    <div id="playerList"></div>
+    <button id="addPlayer" class="ghost">+ Ajouter un joueur</button>
+
+    <button id="startGame" class="primary big">Commencer la partie</button>
+  </section>
+
+  <!-- Écran 2 : partie -->
+  <section id="game" class="screen">
+    <header class="bar">
+      <button id="quit" class="icon" title="Quitter">✕</button>
+      <span id="modeTitle"></span>
+      <button id="toggleCam" class="icon" title="Caméra">📷</button>
+    </header>
+
+    <div id="camWrap">
+      <canvas id="view"></canvas>
+      <div id="camMsg"></div>
+      <div class="camTools">
+        <button id="calibBtn">Calibrer</button>
+        <button id="resetRefBtn" title="Reprendre l'image de référence (cible vide)">Cible vide</button>
+        <button id="settingsBtn">⚙</button>
+      </div>
+      <div id="status"></div>
+    </div>
+
+    <div id="turnBox">
+      <div class="turnHead">
+        <strong id="curName"></strong>
+        <span id="turnTotal"></span>
+      </div>
+      <div id="turnDarts"></div>
+      <div id="hint"></div>
+      <div class="row">
+        <button id="undoBtn">↶ Annuler</button>
+        <button id="padBtn">⌨ Saisie</button>
+        <button id="nextBtn" class="primary">Joueur suivant ▶</button>
+      </div>
+    </div>
+
+    <div id="scoreboard"></div>
+  </section>
+
+  <!-- Pavé de saisie manuelle -->
+  <div id="pad" class="sheet" hidden>
+    <div class="sheetHead"><span id="padTitle">Saisir un coup</span><button class="icon" data-close>✕</button></div>
+    <div class="seg" id="multSeg">
+      <button data-m="1" class="on">Simple</button>
+      <button data-m="2">Double</button>
+      <button data-m="3">Triple</button>
+    </div>
+    <div id="padGrid"></div>
+  </div>
+
+  <!-- Réglages de détection -->
+  <div id="settings" class="sheet" hidden>
+    <div class="sheetHead"><span>Réglages de détection</span><button class="icon" data-close>✕</button></div>
+    <label class="check"><input type="checkbox" id="autoDetect" checked /> Détection automatique</label>
+    <label>Sensibilité (seuil de différence) <output id="thrOut"></output></label>
+    <input type="range" id="thr" min="10" max="80" />
+    <label>Taille minimale d'une fléchette (pixels) <output id="areaOut"></output></label>
+    <input type="range" id="area" min="5" max="150" />
+    <label>Pointe de la fléchette</label>
+    <div class="seg" id="tipSeg">
+      <button data-t="auto">Auto (bout fin)</button>
+      <button data-t="bas">Plus basse</button>
+      <button data-t="haut">Plus haute</button>
+    </div>
+    <label>Prolongement de la pointe (pixels) <output id="offOut"></output></label>
+    <input type="range" id="tipOff" min="0" max="15" />
+    <label class="check"><input type="checkbox" id="showDebug" /> Afficher la zone détectée</label>
+    <label class="check"><input type="checkbox" id="voice" /> Annonce vocale des scores</label>
+    <p class="small">Astuce : placez le téléphone sur un pied, fixe, face à la cible ou légèrement de côté, avec un bon éclairage. Après le retrait des fléchettes, la cible doit redevenir comme au début du tour.</p>
+  </div>
+
+  <div id="toast"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
