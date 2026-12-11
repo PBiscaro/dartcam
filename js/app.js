@@ -14,7 +14,7 @@ const DEMO = new URLSearchParams(location.search).has('demo');
 // ---------------- État global ----------------
 let game = null;
 let setup = store.get('setup', { mode: 'x01', start: 501, doubleOut: true, doubleIn: false, noScore: false, players: ['Joueur 1', 'Joueur 2'] });
-let settings = { threshold: 30, minArea: 20, tipMode: 'auto', tipOffset: 2, auto: true, debug: false, voice: false, ...store.get('settings', {}) };
+let settings = { threshold: 30, minArea: 20, tipMode: 'auto', tipOffset: 0, auto: true, debug: false, voice: false, ...store.get('settings', {}) };
 const visionSettings = () => ({ threshold: settings.threshold, minArea: settings.minArea, tipMode: settings.tipMode, tipOffset: settings.tipOffset });
 let calib = { active: false, points: store.get('calib', null) || [], H: null, Hinv: null, drag: -1 };
 let padMult = 1;

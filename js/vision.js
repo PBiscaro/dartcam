@@ -23,7 +23,7 @@ export class DartVision {
     this.handled = true;
     this.paused = false;
     this.acceptDarts = true;
-    this.settings = { threshold: 30, minArea: 20, tipMode: 'auto', tipOffset: 4 };
+    this.settings = { threshold: 30, minArea: 20, tipMode: 'auto', tipOffset: 0 };
     this.debug = null; // dernière tache détectée (pour l'affichage)
     this.onDart = () => {};
     this.onEmpty = () => {};
@@ -146,12 +146,13 @@ export class DartVision {
     }
 
     const blob = largestBlob(denoise(changed, w, h), w, h);
+    const before = this.ref;
     this.ref = cur;
     if (!blob || blob.length < minA * 0.5) {
       this.onStatus('stable');
       return;
     }
-    const tip = this.findTip(blob, w);
+    const tip = this.findTip(blob, w, h, cur, before);
     const board = applyH(this.Hinv, tip.x, tip.y);
     this.debug = { blob, w, h, tip, cw: w, ch: h };
     this.onDart(board, { area: blob.length });
@@ -160,7 +161,7 @@ export class DartVision {
 
   /** Estime la pointe : analyse en composantes principales de la tache,
    *  puis on garde l'extrémité la plus fine (les ailettes sont larges). */
-  findTip(blob, w) {
+  findTip(blob, w, h, cur, before) {
     let sx = 0, sy = 0;
     const n = blob.length;
     const xs = new Float32Array(n), ys = new Float32Array(n);
@@ -216,8 +217,34 @@ export class DartVision {
     else tip = a.width < b.width ? a : b;
     // la pointe métallique, très fine, est souvent invisible : on prolonge l'axe
     const sign = tip === a ? -1 : 1;
+    const dx = sign * ax, dy = sign * ay;
+    // La pointe métallique est fine et peu contrastée : on suit l'axe de la fléchette
+    // avec un seuil plus bas tant qu'on voit encore un léger changement.
+    let ex = tip.x, ey = tip.y;
+    if (cur && before) {
+      const low = this.settings.threshold * 0.35;
+      const diffAt = (x, y) => {
+        let best = 0;
+        for (let k = -1; k <= 1; k++) {
+          const px = Math.round(x - dy * k - 0.5), py = Math.round(y + dx * k - 0.5);
+          if (px < 0 || py < 0 || px >= w || py >= h) continue;
+          const i = py * w + px;
+          if (!this.mask[i]) continue;
+          best = Math.max(best, Math.abs(cur[i] - before[i]));
+        }
+        return best;
+      };
+      let miss = 0;
+      for (let s = 0.5; s <= 25; s += 0.5) {
+        const x = tip.x + dx * s, y = tip.y + dy * s;
+        if (diffAt(x, y) > low) { ex = x; ey = y; miss = 0; }
+        else if (++miss > 3) break; // tolère un petit trou de 1,5 px
+      }
+      // le flou 3x3 "étale" la pointe d'environ 1 px
+      if (ex !== tip.x || ey !== tip.y) { ex -= dx * 0.5; ey -= dy * 0.5; }
+    }
     const off = this.settings.tipOffset || 0;
-    return { x: tip.x + sign * ax * off, y: tip.y + sign * ay * off };
+    return { x: ex + dx * off, y: ey + dy * off };
   }
 }
 
