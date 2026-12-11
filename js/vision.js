@@ -5,7 +5,9 @@
 
 import { applyH, invert3 } from './board.js';
 
-const WORK_W = 320;
+const WORK_W = 640;
+// les réglages sont exprimés en pixels d'une image de 320 px de large
+const K = WORK_W / 320;
 
 export class DartVision {
   constructor(video) {
@@ -102,7 +104,7 @@ export class DartVision {
     const cur = this.grab();
     const motion = this.countDiff(cur, this.prev);
     this.prev = cur;
-    const minA = this.settings.minArea;
+    const minA = this.settings.minArea * K * K;
 
     if (motion > minA * 0.6) {
       this.stable = 0;
@@ -145,7 +147,7 @@ export class DartVision {
       return;
     }
 
-    const blob = largestBlob(denoise(changed, w, h), w, h);
+    const blob = largestBlob(denoise(changed, w, h), w, h, 22 * K);
     const before = this.ref;
     this.ref = cur;
     if (!blob || blob.length < minA * 0.5) {
@@ -204,7 +206,7 @@ export class DartVision {
       for (let i = 0; i < n; i++) {
         const d = fromMin ? t[i] - tmin : tmax - t[i];
         if (d < len * 0.2) { cnt++; ss += s[i]; ss2 += s[i] * s[i]; }
-        if (d < Math.max(1.5, len * 0.04)) { px += xs[i]; py += ys[i]; tipCnt++; }
+        if (d < Math.max(1.5 * K, len * 0.04)) { px += xs[i]; py += ys[i]; tipCnt++; }
       }
       const mean = ss / (cnt || 1);
       return { width: Math.sqrt(Math.max(0, ss2 / (cnt || 1) - mean * mean)), x: px / tipCnt + 0.5, y: py / tipCnt + 0.5 };
@@ -235,15 +237,15 @@ export class DartVision {
         return best;
       };
       let miss = 0;
-      for (let s = 0.5; s <= 25; s += 0.5) {
+      for (let s = 0.5; s <= 25 * K; s += 0.5) {
         const x = tip.x + dx * s, y = tip.y + dy * s;
         if (diffAt(x, y) > low) { ex = x; ey = y; miss = 0; }
-        else if (++miss > 3) break; // tolère un petit trou de 1,5 px
+        else if (++miss > 3 * K) break; // tolère un petit trou de 1,5 px
       }
       // le flou 3x3 "étale" la pointe d'environ 1 px
       if (ex !== tip.x || ey !== tip.y) { ex -= dx * 0.5; ey -= dy * 0.5; }
     }
-    const off = this.settings.tipOffset || 0;
+    const off = (this.settings.tipOffset || 0) * K;
     return { x: ex + dx * off, y: ey + dy * off };
   }
 }

@@ -15,6 +15,8 @@ const DEMO = new URLSearchParams(location.search).has('demo');
 let game = null;
 let setup = store.get('setup', { mode: 'x01', start: 501, doubleOut: true, doubleIn: false, noScore: false, players: ['Joueur 1', 'Joueur 2'] });
 let settings = { threshold: 30, minArea: 20, tipMode: 'auto', tipOffset: 0, auto: true, debug: false, voice: false, ...store.get('settings', {}) };
+// v2 : nouvelle détection de la pointe, l'ancien prolongement n'a plus de sens
+if (settings.v !== 2) { settings.tipOffset = 0; settings.v = 2; store.set('settings', settings); }
 const visionSettings = () => ({ threshold: settings.threshold, minArea: settings.minArea, tipMode: settings.tipMode, tipOffset: settings.tipOffset });
 let calib = { active: false, points: store.get('calib', null) || [], H: null, Hinv: null, drag: -1 };
 let padMult = 1;
