@@ -1,7 +1,7 @@
 // Moteurs de jeu : X01 (301/501/701…), Cricket, Tour d'horloge.
 // Chaque jeu garde un état sérialisable pour pouvoir annuler (undo).
 
-import { makeHit } from './board.js';
+import { makeHit } from './board.js?v=3';
 
 export const MODES = {
   x01: { name: 'X01 (301 / 501 / 701)' },

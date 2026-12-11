@@ -1,7 +1,7 @@
 // Mode démo (?demo dans l'URL) : une fausse caméra qui filme une cible dessinée,
 // pour tester la détection sans vraie cible ni téléphone.
 
-import { CALIB_TARGETS, R, SECTORS } from './board.js';
+import { CALIB_TARGETS, R, SECTORS } from './board.js?v=3';
 
 const W = 640, H = 480;
 // légère perspective "affine" pour vérifier que la calibration fonctionne

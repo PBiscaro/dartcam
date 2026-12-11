@@ -3,7 +3,7 @@
 // stable après un mouvement, on compare à la référence : la nouvelle zone qui a changé
 // est la fléchette. On cherche ensuite sa pointe (extrémité la plus fine de la tache).
 
-import { applyH, invert3 } from './board.js';
+import { applyH, invert3 } from './board.js?v=3';
 
 const WORK_W = 640;
 // les réglages sont exprimés en pixels d'une image de 320 px de large

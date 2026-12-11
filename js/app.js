@@ -1,7 +1,7 @@
-import { CALIB_TARGETS, R, SECTORS, applyH, computeHomography, invert3, makeHit, scoreAt } from './board.js';
-import { DartVision } from './vision.js';
-import { CRICKET_NUMS, MODES, checkout, createGame } from './games.js';
-import { startDemo } from './demo.js';
+import { CALIB_TARGETS, R, SECTORS, applyH, computeHomography, invert3, makeHit, scoreAt } from './board.js?v=3';
+import { DartVision } from './vision.js?v=3';
+import { CRICKET_NUMS, MODES, checkout, createGame } from './games.js?v=3';
+import { startDemo } from './demo.js?v=3';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
