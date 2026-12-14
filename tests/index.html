@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DartCam – Tests</title>
+  <style>
+    body { font: 15px/1.4 system-ui, sans-serif; background: #101418; color: #eef2f5; margin: 20px; }
+    td { padding: 5px 10px; border-bottom: 1px solid #2a323b; vertical-align: top; }
+    .ok { color: #2fb36b; } .ko { color: #ff7a6e; } .d { color: #94a0ab; }
+  </style>
+</head>
+<body>
+  <h1>Tests DartCam</h1>
+  <p id="sum">Tests en cours…</p>
+  <table id="t"></table>
+  <script type="module">
+    import { run } from './tests.js?v=4';
+    const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    try {
+      const r = await run();
+      window.__results = r;
+      const ko = r.filter((x) => !x.ok).length;
+      document.querySelector('#sum').textContent = `${r.length - ko} réussis, ${ko} en échec`;
+      let g = '';
+      document.querySelector('#t').innerHTML = r.map((x) => {
+        const head = x.group !== g ? `<tr><td colspan="3"><h3>${esc((g = x.group))}</h3></td></tr>` : '';
+        return `${head}<tr><td class="${x.ok ? 'ok' : 'ko'}">${x.ok ? 'OK' : 'ÉCHEC'}</td><td>${esc(x.name)}</td><td class="d">${esc(x.detail)}</td></tr>`;
+      }).join('');
+    } catch (e) {
+      window.__results = { error: e.stack };
+      document.querySelector('#sum').textContent = 'Erreur : ' + e.message;
+    }
+  </script>
+</body>
+</html>

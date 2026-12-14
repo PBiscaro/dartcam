@@ -1,7 +1,7 @@
-import { CALIB_TARGETS, R, SECTORS, applyH, computeHomography, invert3, makeHit, scoreAt } from './board.js?v=3';
-import { DartVision } from './vision.js?v=3';
-import { CRICKET_NUMS, MODES, checkout, createGame } from './games.js?v=3';
-import { startDemo } from './demo.js?v=3';
+import { CALIB_TARGETS, R, SECTORS, applyH, computeHomography, invert3, makeHit, scoreAt } from './board.js?v=4';
+import { DartVision } from './vision.js?v=4';
+import { CRICKET_NUMS, MODES, checkout, createGame } from './games.js?v=4';
+import { startDemo } from './demo.js?v=4';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -18,7 +18,8 @@ let settings = { threshold: 30, minArea: 20, tipMode: 'auto', tipOffset: 0, auto
 // v2 : nouvelle détection de la pointe, l'ancien prolongement n'a plus de sens
 if (settings.v !== 2) { settings.tipOffset = 0; settings.v = 2; store.set('settings', settings); }
 const visionSettings = () => ({ threshold: settings.threshold, minArea: settings.minArea, tipMode: settings.tipMode, tipOffset: settings.tipOffset });
-let calib = { active: false, points: store.get('calib', null) || [], H: null, Hinv: null, drag: -1 };
+let calib = { active: false, points: [], aspect: 0, H: null, Hinv: null, drag: -1, ...store.get('calib2', {}) };
+const aspect = () => video.videoWidth / video.videoHeight;
 let padMult = 1;
 let padEditIdx = -1;
 let demo = null;
@@ -67,7 +68,7 @@ $('#startGame').onclick = async () => {
   showScreen('game');
   renderGame();
   await startCamera();
-  requestWakeLock();
+  if (game) requestWakeLock();
 };
 
 function showScreen(id) {
@@ -76,18 +77,34 @@ function showScreen(id) {
 
 $('#quit').onclick = () => {
   if (game && game.state.winner === null && !confirm('Quitter la partie en cours ?')) return;
-  game = null;
-  showScreen('setup');
+  endGame();
 };
 
+/** Retour à l'accueil : on libère la caméra et l'écran. */
+function endGame() {
+  game = null;
+  stopCamera();
+  wakeLock?.release().catch(() => {});
+  wakeLock = null;
+  $$('.sheet').forEach((s) => (s.hidden = true));
+  showScreen('setup');
+}
+
 // ---------------- Caméra ----------------
+function stopCamera() {
+  video.srcObject?.getTracks().forEach((t) => t.stop());
+  video.srcObject = null;
+  demo?.stop();
+  demo = null;
+}
+
 async function startCamera() {
   if (video.srcObject) return;
   const msg = $('#camMsg');
   if (DEMO) {
     demo = startDemo(video);
     msg.textContent = '';
-    addDemoButton();
+    if (!$('#demoBtn')) addDemoButton();
   } else {
     try {
       msg.textContent = 'Ouverture de la caméra…';
@@ -95,6 +112,7 @@ async function startCamera() {
         audio: false,
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
       });
+      if (!game) return stream.getTracks().forEach((t) => t.stop()); // partie quittée entre-temps
       video.srcObject = stream;
       msg.textContent = '';
     } catch (err) {
@@ -104,26 +122,40 @@ async function startCamera() {
   }
   await video.play().catch(() => {});
   await new Promise((r) => (video.readyState >= 2 ? r() : (video.onloadeddata = r)));
-  if (DEMO) calib.points = demo.calibPoints();
-  if (calib.points.length === 4) applyCalibration();
-  else startCalibration();
+  // les premières images sont noires ou mal exposées : elles ne doivent pas servir de référence
+  await new Promise((r) => setTimeout(r, 1000));
+  if (!game) return stopCamera();
+  if (DEMO) { calib.points = demo.calibPoints(); calib.aspect = aspect(); }
+  if (calib.points.length === 4 && Math.abs(calib.aspect - aspect()) < 0.02) {
+    calib.active = false;
+    applyCalibration(true);
+    warnAngle();
+  } else startCalibration();
 }
 
 function addDemoButton() {
   const b = document.createElement('button');
+  b.id = 'demoBtn';
   b.textContent = '🎯 Lancer (démo)';
-  b.onclick = () => demo.throwRandom();
+  b.onclick = () => demo?.throwRandom();
   $('.camTools').prepend(b);
 }
 
 $('#toggleCam').onclick = () => $('#camWrap').classList.toggle('hidden');
 
 // ---------------- Calibration ----------------
+// téléphone tourné ou autre caméra : la calibration ne correspond plus à l'image
+video.addEventListener('resize', () => {
+  if (game && calib.H && !calib.active && Math.abs(calib.aspect - aspect()) > 0.02) startCalibration();
+});
+
 function startCalibration() {
   calib.active = true;
   calib.points = [];
   calib.H = null;
+  calib.Hinv = null;
   vision.H = null;
+  view.style.touchAction = 'none';
   $('#calibBtn').classList.add('on');
   $('#calibBtn').textContent = 'Terminer';
 }
@@ -133,19 +165,42 @@ function finishCalibration() {
     toast('Touchez les 4 repères', 1200);
     return;
   }
+  if (!validQuad(calib.points)) {
+    toast('Repères incohérents : recommencez dans l\'ordre 20, 6, 3, 11', 2500);
+    startCalibration();
+    return;
+  }
+  calib.aspect = aspect();
   calib.active = false;
+  view.style.touchAction = '';
   $('#calibBtn').classList.remove('on');
   $('#calibBtn').textContent = 'Calibrer';
   applyCalibration();
-  toast('Calibration OK', 900);
+  if (!warnAngle()) toast('Calibration OK', 900);
 }
 
-function applyCalibration() {
+/** De face, les ailettes cachent la pointe : on demande de décaler le téléphone. */
+function warnAngle() {
+  if (!(vision.pose?.angle < 20)) return false;
+  toast('Téléphone trop de face : décalez-le sur le côté (30 à 45°) puis recalibrez', 5000);
+  return true;
+}
+
+/** Les 4 repères doivent former un quadrilatère convexe, dans le bon ordre. */
+function validQuad(p) {
+  return p.every((a, i) => {
+    const b = p[(i + 1) % 4], c = p[(i + 2) % 4];
+    return (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) > 0.002;
+  });
+}
+
+function applyCalibration(keepReference = false) {
   calib.H = computeHomography(CALIB_TARGETS, calib.points);
   calib.Hinv = calib.H && invert3(calib.H);
   if (!calib.H) return;
-  if (!DEMO) store.set('calib', calib.points);
-  if (!calib.active) vision.setCalibration(calib.H);
+  if (calib.active) return;
+  if (!DEMO) store.set('calib2', { points: calib.points, aspect: calib.aspect });
+  vision.setCalibration(calib.H, keepReference);
 }
 
 $('#calibBtn').onclick = () => (calib.active ? finishCalibration() : startCalibration());
@@ -157,6 +212,7 @@ function toNorm(e) {
   return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
 }
 view.addEventListener('pointerdown', (e) => {
+  calib.tapped = calib.active; // le clic qui suit appartient à la calibration
   const p = toNorm(e);
   if (calib.active) {
     const r = view.getBoundingClientRect();
@@ -168,10 +224,13 @@ view.addEventListener('pointerdown', (e) => {
       calib.points.push(p);
       if (calib.points.length === 4) applyCalibration();
     }
-    return;
   }
-  // hors calibration : toucher l'image place une fléchette à cet endroit
-  if (calib.Hinv && game) {
+});
+// hors calibration : toucher l'image place une fléchette à cet endroit
+// (« click » et non « pointerdown », pour pouvoir faire défiler la page avec le doigt)
+view.addEventListener('click', (e) => {
+  const p = toNorm(e);
+  if (!calib.active && !calib.tapped && calib.Hinv && game) {
     const b = applyH(calib.Hinv, p.x, p.y);
     addHit({ ...scoreAt(b.x, b.y), pos: b, auto: false });
   }
@@ -181,7 +240,7 @@ view.addEventListener('pointermove', (e) => {
   calib.points[calib.drag] = toNorm(e);
   applyCalibration();
 });
-view.addEventListener('pointerup', () => (calib.drag = -1));
+['pointerup', 'pointercancel'].forEach((t) => view.addEventListener(t, () => (calib.drag = -1)));
 
 // ---------------- Détection automatique ----------------
 vision.onDart = (b) => {
@@ -201,6 +260,10 @@ setInterval(() => {
 
 // ---------------- Actions de jeu ----------------
 function addHit(hit) {
+  if (game.state.turnOver || game.state.winner !== null) {
+    toast('Tour terminé : joueur suivant', 1200);
+    return;
+  }
   const msg = game.addDart(hit);
   if (msg) toast(msg, 1500);
   else toast(hit.label, 700);
@@ -211,15 +274,15 @@ function addHit(hit) {
 function nextPlayer() {
   game.nextPlayer();
   renderGame();
-  speak(game.player.name);
+  speak(game.player.name, true);
 }
 
 $('#nextBtn').onclick = () => {
   if (!game) return;
-  if (game.state.winner !== null) { showScreen('setup'); game = null; return; }
+  if (game.state.winner !== null) return endGame();
   if (!game.state.turnOver && game.state.turn.length < 3) announceTurn();
   nextPlayer();
-  vision.resetReference();
+  vision.startTurn(); // s'il reste des fléchettes plantées, la détection attend leur retrait
 };
 $('#undoBtn').onclick = () => { if (game && game.undo()) renderGame(); };
 $('#padBtn').onclick = () => openPad(-1);
@@ -251,13 +314,14 @@ function buildPad() {
   mk('25', () => makeHit(25, 1));
   mk('Bull', () => makeHit(25, 2));
   mk('Raté', () => makeHit(0, 0), 'wide');
-  mk('Effacer', () => null);
+  mk('Effacer', () => null, 'del');
 }
 function openPad(idx) {
   padEditIdx = idx;
   padMult = 1;
   $$('#multSeg button').forEach((b) => b.classList.toggle('on', b.dataset.m === '1'));
   $('#padTitle').textContent = idx >= 0 ? `Corriger la fléchette ${idx + 1}` : 'Saisir un coup';
+  $('#padGrid .del').hidden = idx < 0; // rien à effacer pour un nouveau coup
   $('#pad').hidden = false;
 }
 function padHit(hit) {
@@ -301,7 +365,7 @@ function initSettings() {
   $('#area').oninput = (e) => { settings.minArea = +e.target.value; upd(); };
   $('#tipOff').value = settings.tipOffset;
   $('#tipOff').oninput = (e) => { settings.tipOffset = +e.target.value; upd(); };
-  $('#autoDetect').onchange = (e) => { settings.auto = e.target.checked; upd(); if (settings.auto) vision.resetReference(); };
+  $('#autoDetect').onchange = (e) => { settings.auto = e.target.checked; upd(); if (settings.auto) vision.startTurn(); };
   $('#showDebug').onchange = (e) => { settings.debug = e.target.checked; upd(); };
   $('#voice').onchange = (e) => { settings.voice = e.target.checked; upd(); };
   $('#tipSeg').onclick = (e) => { if (e.target.dataset.t) { settings.tipMode = e.target.dataset.t; upd(); } };
@@ -427,12 +491,13 @@ function draw() {
 
   // zone détectée (debug)
   if (settings.debug && vision.debug) {
-    const { blob, w, h, tip } = vision.debug;
+    const { blob, w, tip, crop } = vision.debug;
     vctx.fillStyle = 'rgba(229,72,59,0.5)';
-    const sx = W / w, sy = H / h;
-    for (const i of blob) vctx.fillRect((i % w) * sx, ((i / w) | 0) * sy, sx, sy);
+    const k = 1 / crop.scale, sx = (W / video.videoWidth) * k, sy = (H / video.videoHeight) * k;
+    const bx = (crop.x / video.videoWidth) * W, by = (crop.y / video.videoHeight) * H;
+    for (const i of blob) vctx.fillRect(bx + (i % w) * sx, by + ((i / w) | 0) * sy, sx, sy);
     vctx.strokeStyle = '#fff';
-    vctx.beginPath(); vctx.arc(tip.x * sx, tip.y * sy, 6 * dpr, 0, Math.PI * 2); vctx.stroke();
+    vctx.beginPath(); vctx.arc(bx + tip.x * sx, by + tip.y * sy, 6 * dpr, 0, Math.PI * 2); vctx.stroke();
   }
 
   // fléchettes du tour en cours
@@ -462,11 +527,11 @@ function toast(text, ms = 1000) {
   toastTimer = setTimeout(() => t.classList.remove('show'), ms);
 }
 
-function speak(text) {
+function speak(text, after = false) {
   if (!settings.voice || !window.speechSynthesis) return;
   const u = new SpeechSynthesisUtterance(text);
   u.lang = 'fr-FR';
-  speechSynthesis.cancel();
+  if (!after) speechSynthesis.cancel(); // sinon on laisse finir l'annonce du score
   speechSynthesis.speak(u);
 }
 
@@ -480,4 +545,5 @@ buildPad();
 initSettings();
 renderSetup();
 draw();
+navigator.serviceWorker?.register('sw.js').catch(() => {}); // fonctionne hors ligne
 window.__dartcam = { get game() { return game; }, vision, calib, get demo() { return demo; } };
