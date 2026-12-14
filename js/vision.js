@@ -4,7 +4,7 @@
 // est la fléchette. Sa pointe est retrouvée grâce à la position de la caméra, déduite de
 // la calibration : on sait donc dans quelle direction une fléchette "sort" de la cible.
 
-import { applyH, invert3 } from './board.js?v=4';
+import { applyH, invert3 } from './board.js?v=5';
 
 const MAX_SIDE = 640; // taille max de l'image analysée (recadrée sur la cible)
 const MASK_R = 230; // rayon analysé (mm)
@@ -30,6 +30,7 @@ export class DartVision {
     this.awaitClear = false; // nouveau tour, mais des fléchettes sont encore plantées
     this.acceptDarts = true;
     this.settings = { threshold: 30, minArea: 20, tipMode: 'auto', tipOffset: 0 };
+    this.ratios = []; // longueurs apparentes mesurées
     this.debug = null; // dernière tache détectée (pour l'affichage)
     this.onDart = () => {};
     this.onEmpty = () => {};
@@ -247,7 +248,7 @@ export class DartVision {
     const tip = this.findTip(blob, w, h, cur, before);
     this.debug = { blob, w, h, tip, crop: this.crop };
     this.onStatus('fléchette détectée');
-    this.onDart(applyH(this.Hinv, tip.x, tip.y), { area: blob.length });
+    this.onDart(applyH(this.Hinv, tip.x, tip.y), { hidden: tip.hidden, ratio: tip.ratio, span: tip.span });
   }
 
   /** Directions (en degrés, dans l'image) où peut pointer l'arrière d'une fléchette
@@ -370,9 +371,46 @@ export class DartVision {
       if (diffAt(ox + ux * t, oy + uy * t) > low) { tip = t; miss = 0; }
       else if (++miss > 5 * ppm) break;
     }
+    // Pointe cachée derrière une fléchette déjà plantée ? On l'estime avec la longueur
+    // habituelle des fléchettes, sans dépasser la zone cachée.
+    const full = lens[((Math.round((Math.atan2(uy, ux) * 180) / Math.PI) % 360) + 360) % 360];
+    const tail = t0 + len;
+    const tip0 = tip;
+    let behind = tip, gap = 0;
+    for (let t = tip - 1; t > tip - 80 * ppm; t -= 0.5) {
+      const x = ox + ux * t, y = oy + uy * t, m = 3 * ppm;
+      if ([0, m, -m].some((k) => this.occupied(before, x - uy * k, y + ux * k, w, h))) { behind = t; gap = 0; }
+      else if (++gap > 8 * ppm) break;
+    }
+    let hidden = false;
+    const ratio = full ? (tail - tip) / full : 1, usual = this.lengthRatio();
+    if (tip - behind > 3 * ppm) {
+      hidden = ratio < usual * 1.1;
+      const want = tail - full * usual;
+      if (full && want < tip - 3 * ppm) tip = Math.max(want, behind);
+    } else if (ratio < usual * 0.75) {
+      hidden = true; // fléchette anormalement courte : une partie n'a pas été vue
+    } else if (full) {
+      this.ratios.push(ratio);
+      if (this.ratios.length > 30) this.ratios.shift();
+    }
     tip += 0.5; // le flou étale la pointe
     tip -= (this.settings.tipOffset || 0) * (ppm / BASE_PPM);
-    return { x: ox + ux * tip, y: oy + uy * tip };
+    return { x: ox + ux * tip, y: oy + uy * tip, hidden, ratio: ratio / usual, span: (tip0 - behind) / ppm };
+  }
+
+  /** Longueur visible habituelle des fléchettes, apprise sur celles qui sont bien visibles. */
+  lengthRatio() {
+    const r = [...this.ratios].sort((a, b) => a - b);
+    return r.length < 3 ? 0.85 : r[r.length >> 1];
+  }
+
+  /** Y avait-il déjà une fléchette à cet endroit ? */
+  occupied(before, x, y, w, h) {
+    const px = Math.floor(x), py = Math.floor(y);
+    if (px < 0 || py < 0 || px >= w || py >= h) return false;
+    const i = py * w + px, e = this.empty, t = this.settings.threshold * 0.6;
+    return (Math.abs(before.y[i] - e.y[i]) > t || Math.abs(before.c[i] - e.c[i]) > t) && !isShadow(before, e, i);
   }
 }
 

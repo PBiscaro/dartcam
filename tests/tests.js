@@ -1,8 +1,8 @@
 // Suite de tests : règles, géométrie, détection sur le simulateur 3D.
-import { CALIB_TARGETS, SECTORS, applyH, computeHomography, invert3, makeHit, scoreAt } from '../js/board.js?v=4';
-import { DartVision } from '../js/vision.js?v=4';
-import { CRICKET_NUMS, checkout, createGame } from '../js/games.js?v=4';
-import { Scene, rng } from '../js/scene.js?v=4';
+import { CALIB_TARGETS, SECTORS, applyH, computeHomography, invert3, makeHit, scoreAt } from '../js/board.js?v=5';
+import { DartVision } from '../js/vision.js?v=5';
+import { CRICKET_NUMS, checkout, createGame } from '../js/games.js?v=5';
+import { Scene, rng } from '../js/scene.js?v=5';
 
 const SEED = +(new URLSearchParams(location.search).get('seed') ?? 0);
 const results = [];
@@ -111,7 +111,8 @@ function setupVision(sc, tap = 0) {
   const pts = sc.calibPoints().map((p, i) => ({ x: p.x + (tap * [1, -1, 0.5, -0.5][i]) / sc.W, y: p.y + (tap * [-0.5, 1, -1, 0.5][i]) / sc.H }));
   v.setCalibration(computeHomography(CALIB_TARGETS, pts));
   v.hits = []; v.empties = 0;
-  v.onDart = (p) => v.hits.push(p);
+  v.infos = [];
+  v.onDart = (p, i) => { v.hits.push(p); v.infos.push(i); };
   v.onEmpty = () => v.empties++;
   return v;
 }
@@ -180,6 +181,29 @@ async function testVision() {
 
   await accuracy('Repères touchés à 2 pixels près', { side: 45 }, { tap: 2, minOk: 0.75 });
   await accuracy('Ombres + bruit + exposition variable', { side: 40, up: -15, shadow: 0.4, noise: 5 }, { each: (sc, rnd) => { sc.gain = 0.9 + rnd() * 0.2; } });
+
+  group = 'Fléchettes groupées dans le T20';
+  {
+    let n = 0, ok = 0, flagged = 0, silent = 0;
+    for (let k = 0; k < 3; k++) {
+      const s = new Scene({ side: 35, up: -10, seed: k + 1 + SEED, shadow: 0.25 }), w = setupVision(s), r = rng(k + 6 + SEED);
+      const g = () => (r() + r() + r() - 1.5) * 13;
+      for (let t = 0; t < 8; t++) {
+        for (let j = 0; j < 3; j++) {
+          const x = g(), y = -103 + g(), b = w.hits.length;
+          s.throwAt(x, y); ticks(s, w); n++;
+          const p = w.hits[b], info = w.infos[b];
+          if (p && scoreAt(p.x, p.y).label === scoreAt(x, y).label) ok++;
+          if (info?.hidden) flagged++;
+          else if (!p || Math.hypot(p.x - x, p.y - y) > 6) silent++;
+        }
+        w.acceptDarts = false; s.clear(); ticks(s, w); w.acceptDarts = true;
+        await pause();
+      }
+    }
+    check('Score juste dans au moins 75 % des cas', ok / n >= 0.75, `${ok}/${n}, dont ${flagged} marquées « à vérifier »`);
+    check('Erreurs de plus de 6 mm sans avertissement : 3 % au maximum', silent <= n * 0.03, `${silent}/${n}`);
+  }
 
   group = 'Enchaînement';
   const aim = [[0, -60], [60, 40], [-70, 30]];

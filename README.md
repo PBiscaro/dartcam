@@ -38,4 +38,4 @@ En local, il faut un petit serveur web, par exemple `python -m http.server 8080`
 | `js/scene.js`, `js/demo.js` | cible simulée en 3D et mode démo |
 | `sw.js` | fonctionnement hors ligne |
 
-À chaque publication, augmenter le `?v=4` dans `index.html`, `js/`, `tests/` et `sw.js`.
+À chaque publication, augmenter le `?v=5` dans `index.html`, `js/`, `tests/` et `sw.js`.

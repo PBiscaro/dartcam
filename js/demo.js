@@ -1,6 +1,6 @@
 // Mode démo (?demo dans l'URL) : une fausse caméra filme une cible simulée en 3D,
 // pour tester l'app sans vraie cible ni téléphone.
-import { Scene } from './scene.js?v=4';
+import { Scene } from './scene.js?v=5';
 
 export function startDemo(video) {
   const scene = new Scene({ W: 960, H: 540, side: 35, up: -10, fill: 0.95, noise: 2, shadow: 0.25, seed: Date.now() });

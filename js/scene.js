@@ -1,6 +1,6 @@
 // Simulateur 3D simple : une caméra (sténopé) filme une cible avec des fléchettes en relief.
 // Repère en mm : origine au centre, x à droite, y en bas, z vers le joueur.
-import { CALIB_TARGETS, R, SECTORS } from './board.js?v=4';
+import { CALIB_TARGETS, R, SECTORS } from './board.js?v=5';
 
 /** Générateur pseudo-aléatoire reproductible. */
 export function rng(seed) {

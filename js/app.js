@@ -1,7 +1,7 @@
-import { CALIB_TARGETS, R, SECTORS, applyH, computeHomography, invert3, makeHit, scoreAt } from './board.js?v=4';
-import { DartVision } from './vision.js?v=4';
-import { CRICKET_NUMS, MODES, checkout, createGame } from './games.js?v=4';
-import { startDemo } from './demo.js?v=4';
+import { CALIB_TARGETS, R, SECTORS, applyH, computeHomography, invert3, makeHit, scoreAt } from './board.js?v=5';
+import { DartVision } from './vision.js?v=5';
+import { CRICKET_NUMS, MODES, checkout, createGame } from './games.js?v=5';
+import { startDemo } from './demo.js?v=5';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -243,9 +243,9 @@ view.addEventListener('pointermove', (e) => {
 ['pointerup', 'pointercancel'].forEach((t) => view.addEventListener(t, () => (calib.drag = -1)));
 
 // ---------------- Détection automatique ----------------
-vision.onDart = (b) => {
+vision.onDart = (b, info) => {
   if (!game) return;
-  addHit({ ...scoreAt(b.x, b.y), pos: b, auto: true });
+  addHit({ ...scoreAt(b.x, b.y), pos: b, auto: true, unsure: info.hidden });
 };
 vision.onEmpty = () => {
   if (game && game.state.turn.length > 0 && game.state.winner === null) nextPlayer();
@@ -386,8 +386,8 @@ function renderGame() {
   for (let i = 0; i < 3; i++) {
     const d = s.turn[i];
     const el = document.createElement('div');
-    el.className = 'dart' + (d ? (d.auto ? ' auto' : '') : ' empty');
-    el.textContent = d ? d.label : '–';
+    el.className = 'dart' + (d ? (d.auto ? ' auto' : '') + (d.unsure ? ' unsure' : '') : ' empty');
+    el.textContent = d ? d.label + (d.unsure ? ' ?' : '') : '–';
     if (d) el.onclick = () => openPad(i);
     td.append(el);
   }
@@ -399,6 +399,8 @@ function renderGame() {
     const co = checkout(p.score, 3 - s.turn.length);
     if (co) hint = 'Finish : ' + co.map((d) => d.label).join(' · ');
   } else if (s.mode === 'clock') hint = 'Cible : ' + (p.target === 25 ? 'Bull' : p.target);
+  // pointe cachée par une autre fléchette : le score est une estimation
+  if (s.turn.some((d) => d.unsure)) hint = 'Pointe cachée : vérifiez la fléchette « ? » (touchez-la pour la corriger). ' + hint;
   $('#hint').textContent = hint;
   $('#nextBtn').textContent = s.winner !== null ? 'Nouvelle partie' : 'Joueur suivant ▶';
 
